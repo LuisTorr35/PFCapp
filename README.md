@@ -143,3 +143,7 @@ adb logcat -s PFC.BT PFC.Captura PFC.Validacion PFC.Procesamiento PFC.Inferencia
 - `main`: versiones entregables.
 - `develop`: integración.
 - `feature/...`: una rama por componente o corrección, que se integra a `develop`.
+
+## Versiones
+
+Cada versión entregable tiene una etiqueta en `main` (`v1.0.0`, `v1.1.0`, `v1.1.1`) y su detalle en [CHANGELOG.md](CHANGELOG.md). El número de versión también va en `versionName`, en `app/build.gradle.kts`.
