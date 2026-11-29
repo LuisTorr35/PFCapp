@@ -1,25 +1,33 @@
 package com.example.pfc_app.datos
 
 import android.content.Context
+import android.database.sqlite.SQLiteConstraintException
 import androidx.room.testing.MigrationTestHelper
 import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.example.pfc_app.modelos.Atencion
+import com.example.pfc_app.modelos.Dictamen
+import com.example.pfc_app.modelos.FamiliaGestion
+import com.example.pfc_app.modelos.Lectura
+import com.example.pfc_app.modelos.Regimen
 import com.example.pfc_app.modelos.ResultadoDictamen
 import com.example.pfc_app.modelos.TipoRegimen
+import com.example.pfc_app.modelos.Vehiculo
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * Migración de la base local de la versión 2 a la 3 con MigrationTestHelper: el esquema
- * resultante es el que exporta Room (app/schemas/.../3.json) y las atenciones se conservan.
+ * Migraciones de la base local (2 → 3 y 3 → 4) con MigrationTestHelper: el esquema resultante
+ * es el que exporta Room (app/schemas/.../<versión>.json) y las atenciones se conservan.
  */
 @RunWith(AndroidJUnit4::class)
 class MigracionesTest {
@@ -91,8 +99,67 @@ class MigracionesTest {
         }
         db.query("PRAGMA user_version").use { c ->
             c.moveToFirst()
-            assertEquals(3, c.getInt(0))
+            assertEquals(BaseDatosLocal.VERSION, c.getInt(0))
         }
+    }
+
+    @Test
+    fun de3a4ConservaLasAtencionesSinDocumento() {
+        ayudante.createDatabase(NOMBRE, 2).use { db -> insertarAtencionVersion2(db) }
+        ayudante.runMigrationsAndValidate(NOMBRE, 3, true, Migraciones.MIGRACION_2_3).use { db ->
+            db.execSQL("UPDATE atencion SET respaldada = 1, respaldada_en = '2026-10-21T10:00:00', uid_respaldo = 'uid-a'")
+        }
+
+        // Valida que el esquema migrado sea igual al de la versión 4 que exporta Room.
+        ayudante.runMigrationsAndValidate(NOMBRE, 4, true, Migraciones.MIGRACION_3_4).use { db ->
+            db.query("SELECT id_atencion, respaldada, uid_respaldo, id_documento FROM atencion").use { c ->
+                assertEquals(1, c.count)
+                c.moveToFirst()
+                assertEquals(ID_ATENCION, c.getLong(0))
+                assertEquals("Sigue respaldada", 1, c.getInt(1))
+                assertEquals("uid-a", c.getString(2))
+                assertNull("Guardada en este teléfono: sin documento de origen", c.getString(3))
+            }
+            for ((tabla, filas) in FILAS_HIJAS) assertEquals("Filas de $tabla", filas, contar(db, tabla))
+        }
+    }
+
+    @Test
+    fun laRestauracionGuardaLaAtencionRespaldadaYNoLaDuplica() {
+        val base = BaseDatosLocal.crear(contexto, NOMBRE)
+        ayudante.closeWhenFinished(base)
+        val vehiculos = RepositorioVehiculos(base)
+        val atenciones = RepositorioAtenciones(base)
+        val propio = vehiculos.registrar("Kia", "Rio", 2015, 4)
+        assertEquals("VEH-001", propio.codigo)
+
+        // El VEH-001 de la nube es otro vehículo: recibe el siguiente código libre, una sola vez.
+        val deNube = Vehiculo(codigo = "VEH-001", marca = "Hyundai", modelo = "Tucson", anio = 2011, cilindros = 4, familiaGestion = FamiliaGestion.MAF)
+        val idRestaurado = vehiculos.restaurar(deNube)
+        assertEquals(idRestaurado, vehiculos.restaurar(deNube))
+        assertEquals("VEH-002", vehiculos.obtener(idRestaurado)?.codigo)
+        assertEquals(propio.id, vehiculos.restaurar(propio.copy(id = 0)))
+        assertEquals(2, vehiculos.listar().size)
+
+        val atencion = Atencion(
+            idVehiculo = idRestaurado,
+            fecha = "2026-09-14T10:30:00",
+            baroKpa = 76.0,
+            regimenes = mapOf(TipoRegimen.R2 to Regimen(tipo = TipoRegimen.R2, lecturas = listOf(Lectura(0.0, rpm = 800.0)), muestrasUtiles = 1))
+        )
+        val dictamen = Dictamen(ResultadoDictamen.PARCIAL, emptyList(), faltanParametrosModelo = true)
+        val id = atenciones.guardarRestaurada(atencion, dictamen, null, "uid-a", "vieja-7", "2026-10-21T10:00:00")
+
+        assertTrue("No queda pendiente: no se vuelve a subir", atenciones.pendientesDeRespaldo("uid-a").isEmpty())
+        assertTrue(atenciones.listarPorVehiculo(idRestaurado).single().respaldada)
+        val propia = atenciones.guardar(atencion.copy(idVehiculo = propio.id), dictamen, null, "uid-a")
+        assertEquals(setOf("vieja-7", "inst-$propia"), atenciones.documentosPresentes("inst"))
+        assertTrue("La restaurada no cuenta como guardada aquí", "inst-$id" !in atenciones.documentosPresentes("inst"))
+
+        // El índice único impide restaurar dos veces el mismo documento.
+        val duplicada = runCatching { atenciones.guardarRestaurada(atencion, dictamen, null, "uid-a", "vieja-7", null) }
+        assertTrue(duplicada.exceptionOrNull() is SQLiteConstraintException)
+        assertEquals(1, atenciones.listarPorVehiculo(idRestaurado).size)
     }
 
     /** Una atención completa con el SQL de la versión 2 (sin las columnas de respaldo). */

@@ -23,6 +23,9 @@ class ReglaBaseLimpia(
     @Volatile var respaldosProgramados = 0
         private set
 
+    @Volatile var restauracionesProgramadas = 0
+        private set
+
     private val contenedor: AppContenedor
         get() = ApplicationProvider.getApplicationContext<PfcApp>().contenedor
 
@@ -35,6 +38,7 @@ class ReglaBaseLimpia(
         c.proveedorCuenta = { cuenta }
         c.proveedorNube = { nube }
         c.programarRespaldo = { respaldosProgramados++ }
+        c.programarRestauracion = { restauracionesProgramadas++ }
         configurar(c)
     }
 

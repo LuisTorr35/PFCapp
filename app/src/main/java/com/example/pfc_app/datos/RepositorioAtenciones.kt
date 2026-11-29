@@ -13,6 +13,7 @@ import com.example.pfc_app.modelos.Regimen
 import com.example.pfc_app.modelos.ResultadoDictamen
 import com.example.pfc_app.modelos.TipoDTC
 import com.example.pfc_app.modelos.TipoRegimen
+import com.example.pfc_app.respaldo.DocumentoAtencion
 import kotlin.math.roundToLong
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -45,19 +46,57 @@ class RepositorioAtenciones(private val base: BaseDatosLocal) {
      * (regla 8, CU-05 E1) no se escribe fila en diagnostico. [uidRespaldo] es la cuenta con
      * sesión abierta al guardar: solo a su nube se subirá la atención.
      */
-    fun guardar(atencion: Atencion, dictamen: Dictamen, diagnostico: Diagnostico?, uidRespaldo: String? = null): Long {
+    fun guardar(atencion: Atencion, dictamen: Dictamen, diagnostico: Diagnostico?, uidRespaldo: String? = null): Long = insertar(
+        EntidadAtencion(
+            idVehiculo = atencion.idVehiculo,
+            fecha = FechasIso.normalizar(atencion.fecha),
+            baroKpa = atencion.barometricaSesion,
+            uidRespaldo = uidRespaldo
+        ),
+        atencion,
+        dictamen,
+        diagnostico
+    )
+
+    /**
+     * Guarda una atención bajada de la nube de la cuenta [uid]. Queda respaldada desde el
+     * principio y recuerda su documento [idDocumento]: no se vuelve a subir ni a restaurar.
+     */
+    fun guardarRestaurada(
+        atencion: Atencion,
+        dictamen: Dictamen,
+        diagnostico: Diagnostico?,
+        uid: String,
+        idDocumento: String,
+        respaldadaEn: String?
+    ): Long = insertar(
+        EntidadAtencion(
+            idVehiculo = atencion.idVehiculo,
+            fecha = FechasIso.normalizar(atencion.fecha),
+            baroKpa = atencion.barometricaSesion,
+            respaldada = true,
+            respaldadaEn = respaldadaEn ?: FechasIso.ahora(),
+            uidRespaldo = uid,
+            idDocumento = idDocumento
+        ),
+        atencion,
+        dictamen,
+        diagnostico
+    )
+
+    /**
+     * Ids de los documentos de la nube que ya tienen su atención en este teléfono: los
+     * restaurados y los de las atenciones guardadas aquí, que son "{instalación}-{id_atencion}".
+     */
+    fun documentosPresentes(idInstalacion: String): Set<String> =
+        dao.documentosRestaurados().toSet() + dao.atencionesPropias().map { DocumentoAtencion.idDocumento(idInstalacion, it) }
+
+    private fun insertar(cabecera: EntidadAtencion, atencion: Atencion, dictamen: Dictamen, diagnostico: Diagnostico?): Long {
         require(dictamen.permiteGuardar()) { "Las atenciones rechazadas no se guardan" }
         require(atencion.regimenes.isNotEmpty()) { "La atención no tiene regímenes capturados" }
         try {
             return base.runInTransaction<Long> {
-                val idAtencion = dao.insertarAtencion(
-                    EntidadAtencion(
-                        idVehiculo = atencion.idVehiculo,
-                        fecha = FechasIso.normalizar(atencion.fecha),
-                        baroKpa = atencion.barometricaSesion,
-                        uidRespaldo = uidRespaldo
-                    )
-                )
+                val idAtencion = dao.insertarAtencion(cabecera)
                 for (tipo in TipoRegimen.entries) {
                     val regimen = atencion.regimenes[tipo] ?: continue
                     insertarRegimen(idAtencion, regimen)
@@ -88,7 +127,8 @@ class RepositorioAtenciones(private val base: BaseDatosLocal) {
                 Registro.i(
                     Registro.DATOS,
                     "Atención $idAtencion guardada: ${atencion.regimenes.size} regímenes, " +
-                        "dictamen ${dictamen.resultado.texto}, diagnóstico ${diagnostico?.clase ?: "ninguno"}"
+                        "dictamen ${dictamen.resultado.texto}, diagnóstico ${diagnostico?.clase ?: "ninguno"}" +
+                        (cabecera.idDocumento?.let { ", restaurada del documento $it" } ?: "")
                 )
                 idAtencion
             }

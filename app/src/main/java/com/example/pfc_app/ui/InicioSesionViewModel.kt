@@ -42,7 +42,8 @@ class InicioSesionViewModel(private val contenedor: AppContenedor) : ViewModel()
                         is ResultadoInicioSesion.Error -> EstadoInicioSesion(error = r.mensaje)
                     }
                 }
-                if (r is ResultadoInicioSesion.Exito) contenedor.alIniciarSesion()
+                // Al iniciar sesión se baja lo respaldado que falte en el teléfono (app reinstalada o datos borrados).
+                if (r is ResultadoInicioSesion.Exito) contenedor.alIniciarSesion(restaurar = true)
             }
         }
     }

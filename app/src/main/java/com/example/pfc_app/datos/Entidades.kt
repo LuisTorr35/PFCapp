@@ -33,7 +33,11 @@ data class EntidadVehiculo(
         ForeignKey(entity = EntidadVehiculo::class, parentColumns = ["id_vehiculo"], childColumns = ["id_vehiculo"])
     ],
     // Historial ordenado por fecha; también cubre la clave foránea.
-    indices = [Index(value = ["id_vehiculo", "fecha"], name = "idx_atencion_vehiculo_fecha")]
+    indices = [
+        Index(value = ["id_vehiculo", "fecha"], name = "idx_atencion_vehiculo_fecha"),
+        // Un documento de la nube se restaura una sola vez (los NULL no chocan entre sí).
+        Index(value = ["id_documento"], name = "idx_atencion_documento", unique = true)
+    ]
 )
 data class EntidadAtencion(
     @PrimaryKey(autoGenerate = true) @ColumnInfo(name = "id_atencion") val idAtencion: Long = 0,
@@ -46,7 +50,12 @@ data class EntidadAtencion(
     /** Fecha y hora ISO 8601 del respaldo, o NULL si está pendiente. */
     @ColumnInfo(name = "respaldada_en") val respaldadaEn: String? = null,
     /** uid de Firebase de la cuenta con que se guardó; NULL en las anteriores a la versión 3. */
-    @ColumnInfo(name = "uid_respaldo") val uidRespaldo: String? = null
+    @ColumnInfo(name = "uid_respaldo") val uidRespaldo: String? = null,
+    /**
+     * Versión 4: id del documento de la nube del que se restauró la atención. NULL en las
+     * guardadas en este teléfono, cuyo documento es "{instalación}-{id_atencion}".
+     */
+    @ColumnInfo(name = "id_documento") val idDocumento: String? = null
 )
 
 @Entity(

@@ -35,7 +35,11 @@ class ReceptorDepuracion : BroadcastReceiver() {
                     ACCION_ESTADO -> {
                         val base = contenedor.baseDatos.openHelper.readableDatabase
                         val filas = base.query(CONSULTA_ESTADO).use { c ->
-                            buildList { while (c.moveToNext()) add(estado(c.getLong(0), c.getInt(1) == 1, c.getString(2), c.getString(3))) }
+                            buildList {
+                                while (c.moveToNext()) {
+                                    add(estado(c.getLong(0), c.getInt(1) == 1, c.getString(2), c.getString(3)) + (c.getString(4)?.let { " doc=$it" } ?: ""))
+                                }
+                            }
                         }
                         Registro.i(
                             Registro.NUBE,
@@ -74,12 +78,13 @@ class ReceptorDepuracion : BroadcastReceiver() {
         }
     }
 
-    /** "3:respaldada 2026-10-21T10:00:00 uid=…" o "4:pendiente uid=…". */
+    /** "3:respaldada 2026-10-21T10:00:00 uid=…" o "4:pendiente uid=…"; las restauradas agregan " doc=<id del documento>". */
     private fun estado(id: Long, respaldada: Boolean, cuando: String?, uid: String?): String =
         "$id:" + (if (respaldada) "respaldada $cuando" else "pendiente") + " uid=$uid"
 
     private companion object {
-        const val CONSULTA_ESTADO = "SELECT id_atencion, respaldada, respaldada_en, uid_respaldo FROM atencion ORDER BY id_atencion"
+        const val CONSULTA_ESTADO =
+            "SELECT id_atencion, respaldada, respaldada_en, uid_respaldo, id_documento FROM atencion ORDER BY id_atencion"
         const val ACCION_ESTADO = "com.example.pfc_app.ESTADO_RESPALDO"
         const val ACCION_LISTAR = "com.example.pfc_app.LISTAR_NUBE"
         const val ACCION_EMULADOR = "com.example.pfc_app.USAR_EMULADOR"
