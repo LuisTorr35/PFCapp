@@ -79,6 +79,7 @@ Room sigue siendo la base principal: la captura, el diagnóstico y el historial 
 - **Al guardar:** cada atención guarda el uid de la cuenta con sesión abierta (`atencion.uid_respaldo`, versión 3 de la base) y queda pendiente (`respaldada = 0`).
 - **Trabajo de respaldo:** `respaldo/TrabajoRespaldo.kt` es un trabajo único de WorkManager (`respaldo_atenciones`). Necesita red y reintenta con espera exponencial (30 s al principio). Se encola al guardar una atención, al abrir la app y al iniciar sesión. Sube las pendientes de la cuenta con sesión abierta y marca cada una como respaldada (`respaldada_en`) cuando Firestore confirma la escritura.
 - **Documento:** cada atención es un solo documento en `usuarios/{uid}/atenciones/{idInstalación}-{id_atencion}`, con vehículo, dictamen, diagnóstico, parámetros desviados, códigos, modo 06 y regímenes con sus lecturas (`respaldo/DocumentoAtencion.kt`). El id es fijo y la escritura es un `set`, así que subirla dos veces no la duplica. El id de instalación evita que otro teléfono o una reinstalación pisen documentos, porque los `id_atencion` de Room vuelven a empezar en 1 con cada base nueva. El documento más grande del corte ocupa unos 52 KB; el límite de Firestore es 1 MiB y la app exige menos de 900 KB.
+- **Restauración:** al iniciar sesión, `respaldo/TrabajoRestauracion.kt` (trabajo único `restauracion_atenciones`, también espera la red y reintenta) baja por páginas los documentos de `usuarios/{uid}/atenciones` y guarda en Room los que no están en el teléfono, con su vehículo, dictamen y diagnóstico. Sirve tras reinstalar la app o borrar sus datos. No escribe en la nube: cada atención restaurada queda como respaldada y recuerda su documento (`atencion.id_documento`, versión 4 de la base, con índice único), así que no se vuelve a subir y repetir el inicio de sesión no la duplica. El vehículo conserva su código `VEH-###`; si ese código ya es de otro vehículo en el teléfono, recibe el siguiente libre.
 - **Varias cuentas:** la base es del teléfono, no de la cuenta. Las pendientes de otra cuenta no se suben a la actual: esperan a que esa cuenta vuelva a iniciar sesión. Las atenciones guardadas antes de la versión 3 no tienen cuenta y pasan a la primera que inicia sesión.
 - **Historial:** cada atención lleva una marca discreta, "✓ Respaldada" o "Pendiente de respaldo".
 - **Cerrar sesión:** está en el menú "⋮" de Vehículos. Si la cuenta tiene atenciones sin respaldar, avisa antes de cerrar la sesión.
@@ -103,7 +104,7 @@ adb shell am broadcast -n com.example.pfc_app/.depuracion.ReceptorDepuracion -a 
 adb logcat -s PFC.Nube
 ```
 
-`ESTADO_RESPALDO` muestra en Logcat cada atención local con su estado y su cuenta. `LISTAR_NUBE` lee del servidor los ids de `usuarios/{uid}/atenciones` de la sesión abierta. Con `--es uid <uid>` lee los de otra cuenta, y las reglas deben negar esa lectura.
+`ESTADO_RESPALDO` muestra en Logcat cada atención local con su estado y su cuenta; las restauradas llevan además `doc=<id del documento>`. `LISTAR_NUBE` lee del servidor los ids de `usuarios/{uid}/atenciones` de la sesión abierta. Con `--es uid <uid>` lee los de otra cuenta, y las reglas deben negar esa lectura.
 
 ## Compilar, probar e instalar
 
@@ -146,4 +147,4 @@ adb logcat -s PFC.BT PFC.Captura PFC.Validacion PFC.Procesamiento PFC.Inferencia
 
 ## Versiones
 
-Cada versión entregable tiene una etiqueta en `main` (`v1.0.0`, `v1.1.0`, `v1.1.1`) y su detalle en [CHANGELOG.md](CHANGELOG.md). El número de versión también va en `versionName`, en `app/build.gradle.kts`.
+Cada versión entregable tiene una etiqueta en `main` (`v1.0.0`, `v1.1.0`, `v1.1.1`, `v1.2.0`) y su detalle en [CHANGELOG.md](CHANGELOG.md). El número de versión también va en `versionName`, en `app/build.gradle.kts`.

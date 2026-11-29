@@ -27,12 +27,18 @@ import com.example.pfc_app.procesamiento.ProcesadorCaracteristicas
 import com.example.pfc_app.respaldo.AtencionesRoom
 import com.example.pfc_app.respaldo.RespaldoFirestore
 import com.example.pfc_app.respaldo.RespaldoNube
+import com.example.pfc_app.respaldo.RestauracionRespaldo
+import com.example.pfc_app.respaldo.RestauracionRoom
 import com.example.pfc_app.respaldo.SubidaRespaldo
 import com.example.pfc_app.respaldo.TrabajoRespaldo
+import com.example.pfc_app.respaldo.TrabajoRestauracion
 import com.example.pfc_app.validacion.ValidadorAtencion
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.launch
 
 /** Qué adaptador arma la pantalla de Captura para una atención. */
@@ -117,6 +123,9 @@ class AppContenedor(contexto: Context) {
     /** Encola el trabajo único de respaldo (TrabajoRespaldo). */
     var programarRespaldo: () -> Unit = ::programarRespaldoReal
 
+    /** Encola el trabajo único de restauración (TrabajoRestauracion). */
+    var programarRestauracion: () -> Unit = ::programarRestauracionReal
+
     fun restablecerFabricas() {
         fabricaServicio = ::servicioReal
         fabricaAdaptador = ::adaptadorReal
@@ -127,9 +136,12 @@ class AppContenedor(contexto: Context) {
         proveedorCuenta = { cuentaFirebase }
         proveedorNube = { nubeFirestore }
         programarRespaldo = ::programarRespaldoReal
+        programarRestauracion = ::programarRestauracionReal
     }
 
     private fun programarRespaldoReal() = TrabajoRespaldo.encolar(contexto)
+
+    private fun programarRestauracionReal() = TrabajoRestauracion.encolar(contexto)
 
     /** La subida de las pendientes de la cuenta con sesión abierta (la corre TrabajoRespaldo). */
     fun subidaRespaldo(): SubidaRespaldo = SubidaRespaldo(
@@ -148,11 +160,28 @@ class AppContenedor(contexto: Context) {
         return id
     }
 
+    /** La restauración de las atenciones respaldadas de la cuenta con sesión abierta (la corre TrabajoRestauracion). */
+    fun restauracionRespaldo(): RestauracionRespaldo = RestauracionRespaldo(
+        nube = nube,
+        destino = RestauracionRoom(baseDatos, repositorioAtenciones, repositorioVehiculos) { preferencias.idInstalacion },
+        uidActual = { cuenta.actual.value?.uid }
+    )
+
+    private val _restauradas = MutableSharedFlow<Int>(extraBufferCapacity = 8)
+
+    /** Cuántas atenciones acaba de traer una restauración, para que las pantallas abiertas se actualicen. */
+    val restauradas: SharedFlow<Int> = _restauradas.asSharedFlow()
+
+    fun avisarRestauracion(cantidad: Int) {
+        _restauradas.tryEmit(cantidad)
+    }
+
     /**
      * Al abrir la app y al iniciar sesión: las atenciones guardadas antes de la versión 3 pasan a
-     * la cuenta con sesión abierta y se encola el respaldo de sus pendientes.
+     * la cuenta con sesión abierta y se encola el respaldo de sus pendientes. Con [restaurar]
+     * (al iniciar sesión) se encola además la restauración de lo respaldado en la nube.
      */
-    fun alIniciarSesion() {
+    fun alIniciarSesion(restaurar: Boolean = false) {
         val uid = cuenta.actual.value?.uid ?: return
         alcance.launch(Dispatchers.IO) {
             try {
@@ -161,6 +190,7 @@ class AppContenedor(contexto: Context) {
                 Registro.e(Registro.DATOS, "No se pudieron asignar las atenciones sin cuenta", e)
             }
             programarRespaldo()
+            if (restaurar) programarRestauracion()
         }
     }
 

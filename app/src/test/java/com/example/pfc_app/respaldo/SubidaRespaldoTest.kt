@@ -56,6 +56,9 @@ class SubidaRespaldoTest {
 
         override suspend fun listarIds(uid: String): List<String> =
             documentos.keys.filter { it.startsWith("usuarios/$uid/") }.map { it.substringAfterLast('/') }
+
+        override suspend fun descargar(uid: String, despuesDe: String?, limite: Int): List<DocumentoRespaldo> =
+            throw UnsupportedOperationException("La subida no descarga")
     }
 
     private fun subida(base: BaseFalsa, nube: NubeFalsa, uid: () -> String?) = SubidaRespaldo(base, nube, uid, EmptyCoroutineContext)

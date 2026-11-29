@@ -1,6 +1,7 @@
 package com.example.pfc_app.ui
 
 import com.example.pfc_app.respaldo.DocumentoAtencion
+import com.example.pfc_app.respaldo.DocumentoRespaldo
 import com.example.pfc_app.respaldo.RespaldoNube
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
@@ -24,4 +25,9 @@ class NubeFalsa : RespaldoNube {
 
     override suspend fun listarIds(uid: String): List<String> =
         documentos.keys.filter { it.startsWith("usuarios/$uid/") }.map { it.substringAfterLast('/') }.sorted()
+
+    override suspend fun descargar(uid: String, despuesDe: String?, limite: Int): List<DocumentoRespaldo> = listarIds(uid)
+        .filter { despuesDe == null || it > despuesDe }
+        .take(limite)
+        .map { DocumentoRespaldo(it, documentos.getValue(DocumentoAtencion.ruta(uid, it))) }
 }
