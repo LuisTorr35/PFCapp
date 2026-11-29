@@ -10,4 +10,11 @@ interface RespaldoNube {
 
     /** Ids de los documentos de usuarios/{uid}/atenciones, leídos del servidor (para verificar). */
     suspend fun listarIds(uid: String): List<String>
+
+    /**
+     * Una página de documentos de usuarios/{uid}/atenciones leída del servidor, en orden de id:
+     * hasta [limite] documentos con id posterior a [despuesDe] (null empieza por el primero).
+     * Una página con menos de [limite] documentos es la última.
+     */
+    suspend fun descargar(uid: String, despuesDe: String?, limite: Int): List<DocumentoRespaldo>
 }

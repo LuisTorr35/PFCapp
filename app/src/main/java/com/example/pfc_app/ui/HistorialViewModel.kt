@@ -45,7 +45,13 @@ class HistorialViewModel(private val contenedor: AppContenedor, private val idVe
         viewModelScope.launch {
             intentar({ t -> Registro.w(Registro.UI, "No se pudo seguir el estado de respaldo", t) }) {
                 contenedor.repositorioAtenciones.observarRespaldo(idVehiculo).collect { respaldo ->
-                    _estado.update { e -> e.copy(filas = e.filas.map { f -> f.copy(respaldada = respaldo[f.idAtencion] ?: f.respaldada) }) }
+                    val e = _estado.value
+                    if (!e.cargando && respaldo.keys != e.filas.map { it.idAtencion }.toSet()) {
+                        // Llegaron atenciones con la pantalla abierta (una restauración): se relee todo.
+                        recargar()
+                    } else {
+                        _estado.update { s -> s.copy(filas = s.filas.map { f -> f.copy(respaldada = respaldo[f.idAtencion] ?: f.respaldada) }) }
+                    }
                 }
             }
         }

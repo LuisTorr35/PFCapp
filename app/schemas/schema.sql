@@ -1,14 +1,14 @@
--- Esquema de la base local pfc_app.db, versión 3.
--- Generado por herramientas/esquema_desde_room.py a partir de app/schemas/com.example.pfc_app.datos.BaseDatosLocal/3.json,
+-- Esquema de la base local pfc_app.db, versión 4.
+-- Generado por herramientas/esquema_desde_room.py a partir de app/schemas/com.example.pfc_app.datos.BaseDatosLocal/4.json,
 -- que exporta Room (exportSchema = true). No editar a mano: volver a generarlo.
--- identityHash de Room: 813fcc93c481b4e48472375115e538e0
+-- identityHash de Room: daff7fb0c78739647102d136c3b9872b
 -- Además, Room crea room_master_table y SQLite crea sqlite_sequence (AUTOINCREMENT).
 
 -- Tablas (9)
 
 CREATE TABLE IF NOT EXISTS `vehiculo` (`id_vehiculo` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `codigo` TEXT NOT NULL, `marca` TEXT NOT NULL, `modelo` TEXT NOT NULL, `anio` INTEGER NOT NULL, `cilindros` INTEGER NOT NULL, `familia_gestion` TEXT);
 
-CREATE TABLE IF NOT EXISTS `atencion` (`id_atencion` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `id_vehiculo` INTEGER NOT NULL, `fecha` TEXT NOT NULL, `baro_kpa` REAL, `respaldada` INTEGER NOT NULL DEFAULT 0, `respaldada_en` TEXT, `uid_respaldo` TEXT, FOREIGN KEY(`id_vehiculo`) REFERENCES `vehiculo`(`id_vehiculo`) ON UPDATE NO ACTION ON DELETE NO ACTION );
+CREATE TABLE IF NOT EXISTS `atencion` (`id_atencion` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `id_vehiculo` INTEGER NOT NULL, `fecha` TEXT NOT NULL, `baro_kpa` REAL, `respaldada` INTEGER NOT NULL DEFAULT 0, `respaldada_en` TEXT, `uid_respaldo` TEXT, `id_documento` TEXT, FOREIGN KEY(`id_vehiculo`) REFERENCES `vehiculo`(`id_vehiculo`) ON UPDATE NO ACTION ON DELETE NO ACTION );
 
 CREATE TABLE IF NOT EXISTS `regimen` (`id_regimen` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `id_atencion` INTEGER NOT NULL, `tipo` TEXT NOT NULL, `muestras_utiles` INTEGER NOT NULL DEFAULT 0, `descartadas_transitorio` INTEGER NOT NULL DEFAULT 0, `descartadas_techo` INTEGER NOT NULL DEFAULT 0, `frecuencia_hz` REAL, FOREIGN KEY(`id_atencion`) REFERENCES `atencion`(`id_atencion`) ON UPDATE NO ACTION ON DELETE CASCADE );
 
@@ -24,10 +24,11 @@ CREATE TABLE IF NOT EXISTS `diagnostico` (`id_diagnostico` INTEGER PRIMARY KEY A
 
 CREATE TABLE IF NOT EXISTS `parametro_desviado` (`id_parametro` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `id_diagnostico` INTEGER NOT NULL, `parametro` TEXT NOT NULL, `valor` REAL NOT NULL, `referencia` REAL, `direccion` TEXT NOT NULL, FOREIGN KEY(`id_diagnostico`) REFERENCES `diagnostico`(`id_diagnostico`) ON UPDATE NO ACTION ON DELETE CASCADE );
 
--- Índices (9)
+-- Índices (10)
 
 CREATE UNIQUE INDEX IF NOT EXISTS `idx_vehiculo_codigo` ON `vehiculo` (`codigo`);
 CREATE INDEX IF NOT EXISTS `idx_atencion_vehiculo_fecha` ON `atencion` (`id_vehiculo`, `fecha`);
+CREATE UNIQUE INDEX IF NOT EXISTS `idx_atencion_documento` ON `atencion` (`id_documento`);
 CREATE UNIQUE INDEX IF NOT EXISTS `idx_regimen_atencion_tipo` ON `regimen` (`id_atencion`, `tipo`);
 CREATE INDEX IF NOT EXISTS `idx_lectura_regimen_instante` ON `lectura` (`id_regimen`, `instante`);
 CREATE INDEX IF NOT EXISTS `idx_codigo_dtc_atencion` ON `codigo_dtc` (`id_atencion`);

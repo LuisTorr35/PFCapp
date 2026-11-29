@@ -70,6 +70,15 @@ class VehiculoViewModel(private val contenedor: AppContenedor) : ViewModel() {
 
     init {
         viewModelScope.launch { contenedor.cuenta.actual.collect { c -> _estado.update { it.copy(cuenta = c) } } }
+        // La restauración termina después de iniciar sesión, con esta pantalla ya abierta.
+        viewModelScope.launch {
+            contenedor.restauradas.collect { n ->
+                _estado.update {
+                    it.copy(mensaje = if (n == 1) "Se restauró 1 atención del respaldo" else "Se restauraron $n atenciones del respaldo")
+                }
+                recargar()
+            }
+        }
     }
 
     /** Relee la lista y las preferencias; se llama cada vez que la pantalla aparece. */

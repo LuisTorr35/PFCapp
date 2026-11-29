@@ -18,7 +18,8 @@ import androidx.room.RoomDatabase
  * - parametro_desviado guarda además referencia, el valor sin falla que ve el mecánico.
  * - vehiculo.familia_gestion admite también 'ambos' (el vehículo expone MAF y MAP).
  * - atencion guarda además respaldada, respaldada_en y uid_respaldo (versión 3, respaldo en
- *   la nube); la migración desde la versión 2 conserva los datos (Migraciones).
+ *   la nube) e id_documento (versión 4, restauración desde la nube); las migraciones desde la
+ *   versión 2 conservan los datos (Migraciones).
  */
 @Database(
     entities = [
@@ -39,9 +40,10 @@ abstract class BaseDatosLocal : RoomDatabase() {
 
         /**
          * La versión 1 fue la base con SQLiteOpenHelper; la 2, la primera con Room; la 3 agrega
-         * el estado de respaldo de cada atención.
+         * el estado de respaldo de cada atención; la 4, el documento de la nube del que se
+         * restauró.
          */
-        const val VERSION = 3
+        const val VERSION = 4
 
         /** Tablas en orden de dependencia (las hijas después de sus padres). */
         val TABLAS = listOf(

@@ -1,11 +1,27 @@
 package com.example.pfc_app.respaldo
 
 import com.example.pfc_app.datos.AtencionGuardada
+import com.example.pfc_app.modelos.Atencion
+import com.example.pfc_app.modelos.CodigoDTC
+import com.example.pfc_app.modelos.ContadorModo06
+import com.example.pfc_app.modelos.Diagnostico
+import com.example.pfc_app.modelos.Dictamen
+import com.example.pfc_app.modelos.Direccion
+import com.example.pfc_app.modelos.FamiliaGestion
 import com.example.pfc_app.modelos.Lectura
+import com.example.pfc_app.modelos.ParametroDesviado
 import com.example.pfc_app.modelos.Regimen
+import com.example.pfc_app.modelos.ResultadoDictamen
+import com.example.pfc_app.modelos.TipoDTC
 import com.example.pfc_app.modelos.TipoRegimen
 import com.example.pfc_app.modelos.Vehiculo
 import kotlin.math.roundToLong
+
+/**
+ * Una atención leída de su documento de la nube: el vehículo (sin id local), la atención como
+ * se guardó y la fecha en que se respaldó.
+ */
+data class AtencionDeNube(val vehiculo: Vehiculo, val guardada: AtencionGuardada, val respaldadaEn: String?)
 
 /**
  * Arma el documento de Firestore de una atención guardada: vehículo, dictamen, diagnóstico con
@@ -82,6 +98,112 @@ object DocumentoAtencion {
             "regimenes" to TipoRegimen.entries.mapNotNull { a.regimenes[it] }.map(::regimen)
         )
     }
+
+    /**
+     * Lo contrario de [armar]: la atención de un documento bajado de la nube. Firestore devuelve
+     * los enteros como Long y los decimales como Double, así que todo número se lee como Number.
+     * Lanza IllegalArgumentException si el documento no se puede restaurar (formato más nuevo,
+     * sin vehículo, sin fecha, sin dictamen o sin regímenes).
+     */
+    fun leer(campos: Map<String, Any?>): AtencionDeNube {
+        val formato = requireNotNull(campos.entero("formato")) { "sin formato" }
+        require(formato <= FORMATO) { "formato $formato, más nuevo que el de esta versión ($FORMATO)" }
+
+        val v = requireNotNull(campos.mapa("vehiculo")) { "sin vehículo" }
+        val vehiculo = Vehiculo(
+            codigo = requireNotNull(v.texto("codigo")) { "vehículo sin código" },
+            marca = requireNotNull(v.texto("marca")) { "vehículo sin marca" },
+            modelo = requireNotNull(v.texto("modelo")) { "vehículo sin modelo" },
+            anio = requireNotNull(v.entero("anio")) { "vehículo sin año" },
+            cilindros = requireNotNull(v.entero("cilindros")) { "vehículo sin cilindros" },
+            familiaGestion = FamiliaGestion.desdeTexto(v.texto("familia_gestion"))
+        )
+
+        val codigos = campos.lista("codigos_dtc").map {
+            CodigoDTC(requireNotNull(it.texto("codigo")) { "código sin texto" }, TipoDTC.desdeTexto(it.texto("tipo")))
+        }
+        val regimenes = campos.lista("regimenes").map(::leerRegimen)
+        require(regimenes.isNotEmpty()) { "sin regímenes" }
+        val atencion = Atencion(
+            idVehiculo = 0,
+            fecha = requireNotNull(campos.texto("fecha")) { "sin fecha" },
+            baroKpa = campos.numero("baro_kpa"),
+            codigos = codigos,
+            contadoresModo06 = campos.lista("modo06").map {
+                ContadorModo06(
+                    cilindro = requireNotNull(it.entero("cilindro")) { "contador sin cilindro" },
+                    conteoActual = it.entero("conteo_fallo"),
+                    conteoPromedio = it.entero("conteo_promedio")
+                )
+            },
+            regimenes = regimenes.associateBy { it.tipo }
+        )
+
+        val diagnostico = campos.mapa("diagnostico")?.let { d ->
+            val version = requireNotNull(d.texto("version_modelo")) { "diagnóstico sin versión del modelo" }
+            val clase = requireNotNull(d.texto("clase")) { "diagnóstico sin clase" }
+            Diagnostico(
+                clase = clase,
+                nombreClase = clase,
+                probabilidad = requireNotNull(d.numero("probabilidad")) { "diagnóstico sin probabilidad" },
+                versionModelo = version,
+                parametrosDesviados = d.lista("parametros_desviados").map { p ->
+                    ParametroDesviado(
+                        parametro = requireNotNull(p.texto("parametro")) { "parámetro sin nombre" },
+                        valor = requireNotNull(p.numero("valor")) { "parámetro sin valor" },
+                        referencia = p.numero("referencia") ?: Double.NaN,
+                        direccion = Direccion.desdeTexto(p.texto("direccion")) ?: Direccion.MAYOR
+                    )
+                },
+                codigosLeidos = codigos,
+                modeloProvisional = version.contains("provisional", ignoreCase = true)
+            )
+        }
+
+        val d = requireNotNull(campos.mapa("dictamen")) { "sin dictamen" }
+        val resultado = requireNotNull(ResultadoDictamen.desdeTexto(d.texto("resultado"))) { "dictamen sin resultado" }
+        require(resultado != ResultadoDictamen.RECHAZADA) { "dictamen rechazado" }
+        val dictamen = Dictamen(
+            resultado = resultado,
+            reglas = emptyList(),
+            observacion = d.texto("observacion").orEmpty(),
+            faltanParametrosModelo = diagnostico == null
+        )
+
+        return AtencionDeNube(vehiculo, AtencionGuardada(atencion, dictamen, diagnostico), campos.texto("respaldada_en"))
+    }
+
+    private fun leerRegimen(r: Map<*, *>): Regimen = Regimen(
+        tipo = TipoRegimen.valueOf(requireNotNull(r.texto("tipo")) { "régimen sin tipo" }),
+        lecturas = r.lista("lecturas").map { l ->
+            Lectura(
+                instante = requireNotNull(l.numero("instante")) { "lectura sin instante" },
+                rpm = l.numero("rpm"),
+                tempRefrigerante = l.numero("temp_refrigerante"),
+                stft = l.numero("stft"),
+                ltft = l.numero("ltft"),
+                cargaCalculada = l.numero("carga_calculada"),
+                avanceEncendido = l.numero("avance_encendido"),
+                maf = l.numero("maf"),
+                map = l.numero("map"),
+                velocidad = l.numero("velocidad")
+            )
+        },
+        muestrasUtiles = r.entero("muestras_utiles") ?: 0,
+        descartadasTransitorio = r.entero("descartadas_transitorio") ?: 0,
+        descartadasTecho = r.entero("descartadas_techo") ?: 0,
+        frecuenciaHz = r.numero("frecuencia_hz") ?: 0.0
+    )
+
+    private fun Map<*, *>.texto(campo: String): String? = this[campo] as? String
+
+    private fun Map<*, *>.numero(campo: String): Double? = (this[campo] as? Number)?.toDouble()
+
+    private fun Map<*, *>.entero(campo: String): Int? = (this[campo] as? Number)?.toInt()
+
+    private fun Map<*, *>.mapa(campo: String): Map<*, *>? = this[campo] as? Map<*, *>
+
+    private fun Map<*, *>.lista(campo: String): List<Map<*, *>> = (this[campo] as? List<*>).orEmpty().filterIsInstance<Map<*, *>>()
 
     private fun regimen(r: Regimen): Map<String, Any?> = linkedMapOf(
         "tipo" to r.tipo.name,

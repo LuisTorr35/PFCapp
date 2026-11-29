@@ -2,6 +2,15 @@
 
 Aquí se anota qué cambió en cada versión de la app. Las versiones siguen el esquema MAYOR.MENOR.PARCHE y cada una tiene su etiqueta en Git (`v1.0.0`, `v1.1.0`, ...) sobre el commit de `main` que la integra. Las etiquetas se crearon el 22 de noviembre de 2026, al ordenar las versiones; la fecha de cada versión es la de su integración a `main`.
 
+## Sin publicar
+
+Restauración del respaldo. Todavía no está integrada a `main` ni probada en el teléfono.
+
+- Restauración: al iniciar sesión, la app baja de Cloud Firestore las atenciones respaldadas de la cuenta que no están en el teléfono (app reinstalada o datos borrados) y las guarda con su vehículo, dictamen y diagnóstico. Espera la red y reintenta, como el respaldo. No escribe en la nube y repetirla no duplica.
+- Base de datos: versión 4 del esquema, con `atencion.id_documento` y migración desde la 3 que no borra datos.
+- Interfaz: Vehículos avisa cuántas atenciones se restauraron y actualiza la lista; el historial abierto también se actualiza.
+- Pruebas: `RestauracionRespaldoTest` (10 en la JVM) y dos instrumentadas en `MigracionesTest`.
+
 ## 1.1.1 (22 de noviembre de 2026)
 
 No cambia el comportamiento de la app.

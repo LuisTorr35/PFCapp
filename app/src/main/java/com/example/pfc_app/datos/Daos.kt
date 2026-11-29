@@ -20,6 +20,13 @@ interface DaoVehiculos {
     @Query("SELECT * FROM vehiculo WHERE id_vehiculo = :id")
     fun obtener(id: Long): EntidadVehiculo?
 
+    /** El vehículo más antiguo con esos mismos datos, sea cual sea su código. */
+    @Query(
+        "SELECT * FROM vehiculo WHERE marca = :marca AND modelo = :modelo AND anio = :anio AND cilindros = :cilindros " +
+            "ORDER BY id_vehiculo LIMIT 1"
+    )
+    fun buscarPorDatos(marca: String, modelo: String, anio: Int, cilindros: Int): EntidadVehiculo?
+
     /** Devuelve las filas actualizadas: 0 si el vehículo no existe. */
     @Query("UPDATE vehiculo SET familia_gestion = :familia WHERE id_vehiculo = :id")
     fun actualizarFamilia(id: Long, familia: String): Int
@@ -117,4 +124,14 @@ interface DaoAtenciones {
     /** Asigna a [uid] las atenciones guardadas antes de la versión 3, que no tienen cuenta. */
     @Query("UPDATE atencion SET uid_respaldo = :uid WHERE uid_respaldo IS NULL")
     fun asignarSinCuenta(uid: String): Int
+
+    // Restauración desde la nube (versión 4).
+
+    /** Documentos de la nube ya restaurados en este teléfono. */
+    @Query("SELECT id_documento FROM atencion WHERE id_documento IS NOT NULL")
+    fun documentosRestaurados(): List<String>
+
+    /** Atenciones guardadas en este teléfono (no restauradas). */
+    @Query("SELECT id_atencion FROM atencion WHERE id_documento IS NULL")
+    fun atencionesPropias(): List<Long>
 }

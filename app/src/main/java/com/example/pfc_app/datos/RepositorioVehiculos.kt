@@ -33,6 +33,42 @@ class RepositorioVehiculos(private val base: BaseDatosLocal) {
         }
     }
 
+    /**
+     * El vehículo local de una atención bajada de la nube; devuelve su id. Si el código existe
+     * con los mismos datos, es ese; si no existe, se registra con su código. Si el código ya es
+     * de otro vehículo (otra cuenta u otro teléfono lo usaron), se usa el que tenga los mismos
+     * datos o se registra con el siguiente código libre.
+     */
+    fun restaurar(v: Vehiculo): Long = base.runInTransaction<Long> {
+        fun EntidadVehiculo.mismosDatos() = marca == v.marca && modelo == v.modelo && anio == v.anio && cilindros == v.cilindros
+
+        val porCodigo = dao.buscarPorCodigo(v.codigo)
+        val existente = porCodigo?.takeIf { it.mismosDatos() }
+            ?: porCodigo?.let { dao.buscarPorDatos(v.marca, v.modelo, v.anio, v.cilindros) }
+        if (existente != null) {
+            if (existente.familiaGestion == null && v.familiaGestion != null) {
+                dao.actualizarFamilia(existente.idVehiculo, v.familiaGestion.texto)
+            }
+            return@runInTransaction existente.idVehiculo
+        }
+        val codigo = if (porCodigo == null) v.codigo else formatoCodigo((dao.mayorNumeroCodigo() ?: 0) + 1)
+        val id = dao.insertar(
+            EntidadVehiculo(
+                codigo = codigo,
+                marca = v.marca,
+                modelo = v.modelo,
+                anio = v.anio,
+                cilindros = v.cilindros,
+                familiaGestion = v.familiaGestion?.texto
+            )
+        )
+        Registro.i(
+            Registro.DATOS,
+            "Vehículo restaurado $codigo (id $id)" + if (codigo != v.codigo) "; en la nube era ${v.codigo}, ya usado aquí" else ""
+        )
+        id
+    }
+
     /** Vehículos del más reciente al más antiguo. */
     fun listar(): List<Vehiculo> = dao.listar().map { it.aVehiculo() }
 

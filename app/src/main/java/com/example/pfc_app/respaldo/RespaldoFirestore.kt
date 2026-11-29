@@ -2,6 +2,7 @@ package com.example.pfc_app.respaldo
 
 import com.example.pfc_app.Registro
 import com.google.firebase.firestore.CollectionReference
+import com.google.firebase.firestore.FieldPath
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreSettings
@@ -42,6 +43,12 @@ class RespaldoFirestore(private val emulador: String? = null) : RespaldoNube {
 
     override suspend fun listarIds(uid: String): List<String> = withTimeout(TIEMPO_MAXIMO_MS) {
         atenciones(uid).get(Source.SERVER).await().documents.map { it.id }
+    }
+
+    override suspend fun descargar(uid: String, despuesDe: String?, limite: Int): List<DocumentoRespaldo> = withTimeout(TIEMPO_MAXIMO_MS) {
+        var consulta = atenciones(uid).orderBy(FieldPath.documentId()).limit(limite.toLong())
+        if (despuesDe != null) consulta = consulta.startAfter(despuesDe)
+        consulta.get(Source.SERVER).await().documents.map { DocumentoRespaldo(it.id, it.data.orEmpty()) }
     }
 
     private companion object {
